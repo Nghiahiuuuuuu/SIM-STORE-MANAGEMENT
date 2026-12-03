@@ -1,0 +1,20 @@
+# Maven build output
+target/
+
+# compiled Java
+*.class
+
+# VS Code and Java language server files
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+
+# IntelliJ (if a teammate uses it)
+.idea/
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db
