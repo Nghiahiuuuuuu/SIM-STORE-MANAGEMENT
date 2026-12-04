@@ -3,6 +3,7 @@ package simstore.controller;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+
 import simstore.database.StaffDAO;
 import simstore.model.Staff;
 
@@ -30,7 +31,7 @@ public class AuthController {
         if (username == null || password == null || username.isBlank()) {
             return null;                                   // nothing to check
         }
-        Staff staff = staffDAO.findByUsername(username.trim());
+        Staff staff = staffDao.findByUsername(username.trim());
         if (staff == null) {
             return null;                                   // unknown username
         }
