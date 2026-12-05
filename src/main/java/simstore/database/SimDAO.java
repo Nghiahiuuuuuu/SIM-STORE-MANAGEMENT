@@ -86,7 +86,7 @@ public class SimDAO implements CrudDao<Sim> {
     }
     @Override public boolean update(Sim sim) {
         String sql = "UPDATE sim SET carrier = ?, price = ?, status = ?, balance = ?, monthly_fee = ? "
-           + "WHERE sim_id = ?";
+            + "WHERE sim_id = ?";
         try {
             Connection conn = DatabaseManager.getInstance().getConnection();
             try(PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -178,5 +178,5 @@ public class SimDAO implements CrudDao<Sim> {
         }
         return null;
     }
-    
+
 }
