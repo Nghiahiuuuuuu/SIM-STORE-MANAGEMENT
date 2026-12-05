@@ -8,7 +8,7 @@ import simstore.database.SimDAO;
 import simstore.database.StaffDAO;
 import simstore.model.Customer;
 import simstore.model.Plan;
-import simstore.model.Sim;
+import simstore.model.Sim;  
 import simstore.model.Staff;
 
 public class TestSell {

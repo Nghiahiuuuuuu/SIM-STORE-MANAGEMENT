@@ -2,10 +2,16 @@ package simstore.controller;
 
 import java.util.List;
 
+import simstore.database.CustomerDAO;
+import simstore.database.PlanDAO;
 import simstore.database.SimDAO;
+import simstore.model.Customer;
+import simstore.model.Plan;
 import simstore.model.Sim;
 
 public class SimController {
+    private final CustomerDAO customerDao = new CustomerDAO();
+    private final PlanDAO planDao = new PlanDAO();
     private final SimDAO simDao = new SimDAO();
 
     public List<Sim> getAllSims() {
@@ -55,4 +61,7 @@ public class SimController {
     private boolean isValidPhone(String phone) {
         return phone != null && phone.matches("0\\d{9}");
     }
+    public Sim getSimById(int id) { return simDao.findById(id); }
+    public Customer getCustomerById(int id) { return customerDao.findById(id); }
+    public Plan getPlanById(int id) { return planDao.findById(id); }
 }
