@@ -122,4 +122,61 @@ public class SimDAO implements CrudDao<Sim> {
         }
         return false;
     }
+    
+    public List<Sim> findByCarrierAndStatus(String carrier, String status) {
+        ArrayList<Sim> simList = new ArrayList<>();
+        String sql = "SELECT * FROM sim WHERE carrier = ? AND status = ?";
+        try {
+            Connection conn = DatabaseManager.getInstance().getConnection();
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, carrier);
+                ps.setString(2, status);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        simList.add(mapRow(rs));
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return simList;
+    }
+    public List<Sim> findByPriceRange(double min, double max) {
+        ArrayList<Sim> simList = new ArrayList<>();
+        String sql = "SELECT * FROM sim WHERE price BETWEEN ? AND ?";
+        try {
+            Connection conn = DatabaseManager.getInstance().getConnection();
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setDouble(1, min);
+                ps.setDouble(2, max);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        simList.add(mapRow(rs));
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return simList;
+    }
+    public Sim findByPhoneNumber(String phoneNumber) {
+        String sql = "SELECT * FROM sim WHERE phone_number = ?";
+        try {
+            Connection conn = DatabaseManager.getInstance().getConnection();
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, phoneNumber);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return mapRow(rs);
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+    
 }

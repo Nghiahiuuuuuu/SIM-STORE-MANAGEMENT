@@ -1,22 +1,26 @@
 package simstore;
 
-import simstore.controller.AuthController;
-import simstore.model.Staff;
+import simstore.database.CustomerDAO;
+import simstore.model.Customer;
 
 public class Main {
     public static void main(String[] args) {
-        AuthController auth = new AuthController();
+        CustomerDAO dao = new CustomerDAO();
 
-        Staff a = auth.login("admin", "admin123");
-        System.out.println(a != null);                 // expect true
-        System.out.println(a.getRole() + " " + a.isAdmin());   // expect ADMIN true
+        System.out.println(dao.findAll().size());                              // expect 2
+        System.out.println(dao.findByIdNumber("079200000001").getFullName()); // expect Nguyen Van A
+        System.out.println(dao.findByNameAndPhone("Nguyen", "0987").size());  // expect 1
+        System.out.println(dao.findByIdNumber("000"));                         // expect null
 
-        Staff s = auth.login("staff1", "staff123");
-        System.out.println(s.getRole() + " " + s.isAdmin());   // expect STAFF false
+        Customer t = new Customer("Test User", "0911111111", "t@example.com", "079200000099", "Hanoi");
+        System.out.println(dao.insert(t));                                     // expect true
+        System.out.println(dao.insert(t));                                     // expect false (duplicate id number)
 
-        System.out.println(auth.login("admin", "wrong"));      // expect null
-        System.out.println(auth.login("nobody", "admin123"));  // expect null
-
-        System.out.println(auth.getCurrentUser().getUsername()); // expect staff1 (the last SUCCESSFUL login)
+        Customer saved = dao.findByIdNumber("079200000099");
+        saved.setAddress("Da Nang");
+        System.out.println(dao.update(saved));                                 // expect true
+        System.out.println(dao.findById(saved.getCustomerId()).getAddress());  // expect Da Nang
+        System.out.println(dao.delete(saved.getCustomerId()));                 // expect true
+        System.out.println(dao.findAll().size());                              // expect 2
     }
 }

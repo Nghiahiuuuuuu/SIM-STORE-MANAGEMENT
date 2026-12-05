@@ -40,7 +40,7 @@ public class StaffDAO implements CrudDao<Staff> {
         return null;
     }
 
-    //findById, findAll, insert, update, delete (same pattern as SimDAO)
+    
     @Override 
     public Staff findById(int id) {
         String sql = "SELECT * FROM staff WHERE staff_id = ?";
