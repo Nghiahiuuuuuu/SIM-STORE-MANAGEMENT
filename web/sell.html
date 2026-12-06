@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIM Store - Sell SIM</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <div class="card">
+      <h2>Sell a SIM</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="customerSel">Customer</label>
+          <select id="customerSel"></select>
+        </div>
+        <div class="field">
+          <label for="simSel">SIM (available only)</label>
+          <select id="simSel"></select>
+        </div>
+        <div class="field">
+          <label for="planSel">Plan (same carrier as the SIM)</label>
+          <select id="planSel"></select>
+        </div>
+      </div>
+      <div id="summary" class="summary">Choose a customer, a SIM and a plan.</div>
+      <div class="form-actions">
+        <button id="sellBtn" disabled>Sell</button>
+        <a href="customer.html" class="btn btn-secondary" style="text-decoration: none;">New customer</a>
+      </div>
+      <div id="sellMsg" class="msg"></div>
+    </div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let customers = [];
+    let sims = [];
+    let plans = [];
+
+    function fillSelect(id, items, label, emptyText) {
+      const sel = $(id);
+      if (items.length === 0) {
+        sel.innerHTML = '<option value="">' + esc(emptyText) + '</option>';
+        return;
+      }
+      sel.innerHTML = items.map((x) => '<option value="' + x.id + '">' + esc(label(x)) + '</option>').join('');
+    }
+
+    function selected(id, list) {
+      const value = $(id).value;
+      return list.find((x) => String(x.id) === value) || null;
+    }
+
+    // ---------- load the three lists ----------
+    async function loadChoices() {
+      customers = await api('GET', '/api/customers');
+      const all = await api('GET', '/api/sims');
+      sims = all.filter((s) => s.status === 'AVAILABLE');
+      fillSelect('customerSel', customers, (c) => c.fullName + ' - ' + c.idNumber, 'No customers yet');
+      fillSelect('simSel', sims, (s) => s.phoneNumber + ' - ' + s.carrier + ' - ' + s.simType, 'No SIM available');
+      await loadPlans();
+    }
+
+    // plans are filtered by the carrier of the chosen SIM
+    async function loadPlans() {
+      const sim = selected('simSel', sims);
+      if (!sim) {
+        plans = [];
+        fillSelect('planSel', plans, () => '', 'Choose a SIM first');
+      } else {
+        plans = await api('GET', '/api/plans?carrier=' + encodeURIComponent(sim.carrier));
+        fillSelect('planSel', plans,
+          (p) => p.planName + ' - ' + p.dataGb + ' GB, ' + p.validityDays + ' days - ' + money(p.price),
+          'No plan for ' + sim.carrier);
+      }
+      updateSummary();
+    }
+
+    function updateSummary() {
+      const customer = selected('customerSel', customers);
+      const sim = selected('simSel', sims);
+      const plan = selected('planSel', plans);
+      if (!sim || !plan) {
+        $('summary').textContent = 'Choose a customer, a SIM and a plan.';
+        $('sellBtn').disabled = true;
+        return;
+      }
+      const total = sim.activationFee + plan.price;
+      $('summary').innerHTML =
+        'SIM activation fee (' + esc(sim.simType) + '): ' + money(sim.activationFee) + '<br>' +
+        'Plan ' + esc(plan.planName) + ': ' + money(plan.price) + '<br>' +
+        '<strong>Total: ' + money(total) + '</strong>';
+      $('sellBtn').disabled = !customer;
+    }
+
+    // ---------- sell ----------
+    async function sell() {
+      showMsg('sellMsg', '');
+      const customer = selected('customerSel', customers);
+      const sim = selected('simSel', sims);
+      const plan = selected('planSel', plans);
+      if (!customer || !sim || !plan) return;
+
+      $('sellBtn').disabled = true;           // no double click
+      try {
+        const order = await api('POST', '/api/orders', {
+          customerId: customer.id,
+          simId: sim.id,
+          planId: plan.id
+        });
+        showMsg('sellMsg',
+          'Sold! Order #' + order.id + ' for ' + order.customerName +
+          ', SIM ' + order.phoneNumber + ', total ' + money(order.totalAmount), 'ok');
+        await loadChoices();
+      } catch (e) {
+        showMsg('sellMsg', e.message, 'error');
+        updateSummary();
+      }
+    }
+
+    // ---------- start ----------
+    (async () => {
+      if (!(await initPage('sell'))) return;
+      $('customerSel').addEventListener('change', updateSummary);
+      $('simSel').addEventListener('change', loadPlans);
+      $('planSel').addEventListener('change', updateSummary);
+      $('sellBtn').addEventListener('click', sell);
+      try {
+        await loadChoices();
+      } catch (e) {
+        showMsg('sellMsg', e.message, 'error');
+      }
+    })();
+  </script>
+</body>
+</html>
