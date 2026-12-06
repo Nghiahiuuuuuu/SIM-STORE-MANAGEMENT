@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIM Store - SIMs</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <div class="card">
+      <h2>Search SIMs</h2>
+      <div class="toolbar">
+        <div class="field">
+          <label for="mode">Search by</label>
+          <select id="mode">
+            <option value="all">All SIMs</option>
+            <option value="phone">Phone number</option>
+            <option value="carrier">Carrier and status</option>
+            <option value="price">Price range</option>
+          </select>
+        </div>
+        <div class="field mode-phone hidden">
+          <label for="fPhone">Phone number</label>
+          <input id="fPhone" placeholder="0901234567">
+        </div>
+        <div class="field mode-carrier hidden">
+          <label for="fCarrier">Carrier</label>
+          <input id="fCarrier" placeholder="Viettel">
+        </div>
+        <div class="field mode-carrier hidden">
+          <label for="fStatus">Status</label>
+          <select id="fStatus">
+            <option value="AVAILABLE">AVAILABLE</option>
+            <option value="SOLD">SOLD</option>
+          </select>
+        </div>
+        <div class="field mode-price hidden">
+          <label for="fMin">Min price (VND)</label>
+          <input id="fMin" type="number" min="0">
+        </div>
+        <div class="field mode-price hidden">
+          <label for="fMax">Max price (VND)</label>
+          <input id="fMax" type="number" min="0">
+        </div>
+        <button id="searchBtn">Search</button>
+      </div>
+      <div id="searchMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <h2>SIM list <span id="count" class="sub"></span></h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Phone number</th><th>Carrier</th><th>Type</th><th class="num">Price</th>
+              <th>Details</th><th class="num">Activation fee</th><th>Status</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="simBody"></tbody>
+        </table>
+      </div>
+      <div id="listMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <h2 id="formTitle">Add a SIM</h2>
+      <form id="simForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="simType">Type</label>
+            <select id="simType">
+              <option value="PREPAID">PREPAID</option>
+              <option value="POSTPAID">POSTPAID</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="phoneNumber">Phone number</label>
+            <input id="phoneNumber" placeholder="10 digits, starts with 0">
+          </div>
+          <div class="field">
+            <label for="carrier">Carrier</label>
+            <input id="carrier" placeholder="Viettel">
+          </div>
+          <div class="field">
+            <label for="price">Price (VND)</label>
+            <input id="price" type="number" min="1">
+          </div>
+          <div class="field only-prepaid">
+            <label for="balance">Starting balance (VND)</label>
+            <input id="balance" type="number" min="0" placeholder="0">
+          </div>
+          <div class="field only-postpaid hidden">
+            <label for="monthlyFee">Monthly fee (VND)</label>
+            <input id="monthlyFee" type="number" min="1">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" id="saveBtn">Add SIM</button>
+          <button type="button" id="cancelBtn" class="btn-secondary hidden">Cancel</button>
+        </div>
+      </form>
+      <div id="formMsg" class="msg"></div>
+    </div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let editingId = null;      // null = adding a new SIM, a number = editing that SIM
+    let currentList = [];      // the SIMs shown in the table
+
+    // ---------- search ----------
+    // each search mode calls one of the three searchSim(...) methods of SimController
+    function searchUrl() {
+      const mode = val('mode');
+      if (mode === 'phone') {
+        if (!val('fPhone')) throw new Error('Enter a phone number');
+        return '/api/sims?phone=' + encodeURIComponent(val('fPhone'));
+      }
+      if (mode === 'carrier') {
+        if (!val('fCarrier')) throw new Error('Enter a carrier');
+        return '/api/sims?carrier=' + encodeURIComponent(val('fCarrier')) +
+               '&status=' + encodeURIComponent(val('fStatus'));
+      }
+      if (mode === 'price') {
+        if (!val('fMin') || !val('fMax')) throw new Error('Enter both the minimum and the maximum price');
+        return '/api/sims?min=' + encodeURIComponent(val('fMin')) +
+               '&max=' + encodeURIComponent(val('fMax'));
+      }
+      return '/api/sims';
+    }
+
+    function syncMode() {
+      const mode = val('mode');
+      for (const name of ['phone', 'carrier', 'price']) {
+        document.querySelectorAll('.mode-' + name).forEach(
+          (el) => el.classList.toggle('hidden', mode !== name));
+      }
+    }
+
+    async function loadSims() {
+      showMsg('searchMsg', '');
+      let url;
+      try {
+        url = searchUrl();
+      } catch (e) {
+        showMsg('searchMsg', e.message, 'error');
+        return;
+      }
+      try {
+        currentList = await api('GET', url);
+        renderSims();
+      } catch (e) {
+        showMsg('searchMsg', e.message, 'error');
+      }
+    }
+
+    // ---------- table ----------
+    function renderSims() {
+      const body = $('simBody');
+      $('count').textContent = '(' + currentList.length + ')';
+      if (currentList.length === 0) {
+        body.innerHTML = '<tr><td colspan="8" class="empty">No SIMs found</td></tr>';
+        return;
+      }
+      body.innerHTML = currentList.map((s) => {
+        const details = s.simType === 'PREPAID'
+          ? 'Balance ' + money(s.balance)
+          : 'Monthly fee ' + money(s.monthlyFee);
+        return '<tr>' +
+          '<td>' + esc(s.phoneNumber) + '</td>' +
+          '<td>' + esc(s.carrier) + '</td>' +
+          '<td>' + esc(s.simType) + '</td>' +
+          '<td class="num">' + money(s.price) + '</td>' +
+          '<td>' + details + '</td>' +
+          '<td class="num">' + money(s.activationFee) + '</td>' +
+          '<td><span class="badge ' + esc(s.status.toLowerCase()) + '">' + esc(s.status) + '</span></td>' +
+          '<td class="actions">' +
+            '<button class="btn-secondary btn-sm" data-action="edit" data-id="' + s.id + '">Edit</button>' +
+            '<button class="btn-danger btn-sm" data-action="delete" data-id="' + s.id + '">Delete</button>' +
+          '</td></tr>';
+      }).join('');
+    }
+
+    $('simBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      if (btn.dataset.action === 'edit') startEdit(id);
+      if (btn.dataset.action === 'delete') removeSim(id);
+    });
+
+    // ---------- add / edit form ----------
+    function syncTypeFields() {
+      const type = val('simType');
+      document.querySelector('.only-prepaid').classList.toggle('hidden', type !== 'PREPAID' || editingId !== null);
+      document.querySelector('.only-postpaid').classList.toggle('hidden', type !== 'POSTPAID');
+    }
+
+    function startEdit(id) {
+      const s = currentList.find((x) => x.id === id);
+      if (!s) return;
+      editingId = id;
+      $('simType').value = s.simType;
+      $('phoneNumber').value = s.phoneNumber;
+      $('carrier').value = s.carrier;
+      $('price').value = s.price;
+      $('monthlyFee').value = s.monthlyFee != null ? s.monthlyFee : '';
+      $('simType').disabled = true;          // the type and the number never change
+      $('phoneNumber').disabled = true;
+      $('formTitle').textContent = 'Edit SIM ' + s.phoneNumber;
+      $('saveBtn').textContent = 'Save changes';
+      $('cancelBtn').classList.remove('hidden');
+      showMsg('formMsg', '');
+      syncTypeFields();
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    }
+
+    function resetForm() {
+      editingId = null;
+      $('simForm').reset();
+      $('simType').disabled = false;
+      $('phoneNumber').disabled = false;
+      $('formTitle').textContent = 'Add a SIM';
+      $('saveBtn').textContent = 'Add SIM';
+      $('cancelBtn').classList.add('hidden');
+      showMsg('formMsg', '');
+      syncTypeFields();
+    }
+
+    $('simForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showMsg('formMsg', '');
+      const type = val('simType');
+      const body = { carrier: val('carrier'), price: val('price') };
+      if (type === 'POSTPAID') {
+        if (!val('monthlyFee')) {
+          showMsg('formMsg', 'Enter the monthly fee', 'error');
+          return;
+        }
+        body.monthlyFee = val('monthlyFee');
+      }
+      try {
+        let done;
+        if (editingId === null) {
+          body.simType = type;
+          body.phoneNumber = val('phoneNumber');
+          if (type === 'PREPAID' && val('balance')) body.balance = val('balance');
+          await api('POST', '/api/sims', body);
+          done = 'SIM added';
+        } else {
+          await api('PUT', '/api/sims/' + editingId, body);
+          done = 'SIM updated';
+        }
+        resetForm();
+        showMsg('formMsg', done, 'ok');
+        await loadSims();
+      } catch (err) {
+        showMsg('formMsg', err.message, 'error');
+      }
+    });
+
+    async function removeSim(id) {
+      if (!confirm('Delete this SIM?')) return;
+      try {
+        await api('DELETE', '/api/sims/' + id);
+        if (editingId === id) resetForm();
+        showMsg('listMsg', 'SIM deleted', 'ok');
+        await loadSims();
+      } catch (e) {
+        showMsg('listMsg', e.message, 'error');
+      }
+    }
+
+    // ---------- start ----------
+    (async () => {
+      if (!(await initPage('sim'))) return;
+      $('mode').addEventListener('change', syncMode);
+      $('simType').addEventListener('change', syncTypeFields);
+      $('searchBtn').addEventListener('click', loadSims);
+      $('cancelBtn').addEventListener('click', resetForm);
+      syncMode();
+      syncTypeFields();
+      loadSims();
+    })();
+  </script>
+</body>
+</html>
