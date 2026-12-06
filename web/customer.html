@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIM Store - Customers</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main>
+    <div class="card">
+      <h2>Search customers</h2>
+      <div class="toolbar">
+        <div class="field">
+          <label for="mode">Search by</label>
+          <select id="mode">
+            <option value="all">All customers</option>
+            <option value="id">ID number</option>
+            <option value="name">Name and phone</option>
+          </select>
+        </div>
+        <div class="field mode-id hidden">
+          <label for="fId">ID number</label>
+          <input id="fId" placeholder="079200000001">
+        </div>
+        <div class="field mode-name hidden">
+          <label for="fName">Name contains</label>
+          <input id="fName" placeholder="Nguyen">
+        </div>
+        <div class="field mode-name hidden">
+          <label for="fPhone">Phone contains</label>
+          <input id="fPhone" placeholder="0987">
+        </div>
+        <button id="searchBtn">Search</button>
+      </div>
+      <div id="searchMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <h2>Customer list <span id="count" class="sub"></span></h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Name</th><th>Phone</th><th>Email</th><th>ID number</th><th>Address</th><th></th></tr>
+          </thead>
+          <tbody id="customerBody"></tbody>
+        </table>
+      </div>
+      <div id="listMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <h2 id="formTitle">Add a customer</h2>
+      <form id="customerForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="fullName">Full name</label>
+            <input id="fullName">
+          </div>
+          <div class="field">
+            <label for="phone">Phone</label>
+            <input id="phone" placeholder="10 digits, starts with 0">
+          </div>
+          <div class="field">
+            <label for="email">Email (optional)</label>
+            <input id="email" type="email">
+          </div>
+          <div class="field">
+            <label for="idNumber">ID number</label>
+            <input id="idNumber" placeholder="9 or 12 digits">
+          </div>
+          <div class="field">
+            <label for="address">Address (optional)</label>
+            <input id="address">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" id="saveBtn">Add customer</button>
+          <button type="button" id="cancelBtn" class="btn-secondary hidden">Cancel</button>
+        </div>
+      </form>
+      <div id="formMsg" class="msg"></div>
+    </div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let editingId = null;
+    let currentList = [];
+
+    // ---------- search ----------
+    // uses the two searchCustomer(...) methods of CustomerController
+    function searchUrl() {
+      const mode = val('mode');
+      if (mode === 'id') {
+        if (!val('fId')) throw new Error('Enter an ID number');
+        return '/api/customers?idNumber=' + encodeURIComponent(val('fId'));
+      }
+      if (mode === 'name') {
+        if (!val('fName') && !val('fPhone')) throw new Error('Enter a name or a phone number');
+        return '/api/customers?name=' + encodeURIComponent(val('fName')) +
+               '&phone=' + encodeURIComponent(val('fPhone'));
+      }
+      return '/api/customers';
+    }
+
+    function syncMode() {
+      const mode = val('mode');
+      for (const name of ['id', 'name']) {
+        document.querySelectorAll('.mode-' + name).forEach(
+          (el) => el.classList.toggle('hidden', mode !== name));
+      }
+    }
+
+    async function loadCustomers() {
+      showMsg('searchMsg', '');
+      let url;
+      try {
+        url = searchUrl();
+      } catch (e) {
+        showMsg('searchMsg', e.message, 'error');
+        return;
+      }
+      try {
+        currentList = await api('GET', url);
+        renderCustomers();
+      } catch (e) {
+        showMsg('searchMsg', e.message, 'error');
+      }
+    }
+
+    // ---------- table ----------
+    function renderCustomers() {
+      const body = $('customerBody');
+      $('count').textContent = '(' + currentList.length + ')';
+      if (currentList.length === 0) {
+        body.innerHTML = '<tr><td colspan="6" class="empty">No customers found</td></tr>';
+        return;
+      }
+      body.innerHTML = currentList.map((c) =>
+        '<tr>' +
+          '<td>' + esc(c.fullName) + '</td>' +
+          '<td>' + esc(c.phone) + '</td>' +
+          '<td>' + esc(c.email) + '</td>' +
+          '<td>' + esc(c.idNumber) + '</td>' +
+          '<td>' + esc(c.address) + '</td>' +
+          '<td class="actions">' +
+            '<button class="btn-secondary btn-sm" data-action="edit" data-id="' + c.id + '">Edit</button>' +
+            '<button class="btn-danger btn-sm" data-action="delete" data-id="' + c.id + '">Delete</button>' +
+          '</td></tr>'
+      ).join('');
+    }
+
+    $('customerBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      if (btn.dataset.action === 'edit') startEdit(id);
+      if (btn.dataset.action === 'delete') removeCustomer(id);
+    });
+
+    // ---------- add / edit form ----------
+    function startEdit(id) {
+      const c = currentList.find((x) => x.id === id);
+      if (!c) return;
+      editingId = id;
+      $('fullName').value = c.fullName || '';
+      $('phone').value = c.phone || '';
+      $('email').value = c.email || '';
+      $('idNumber').value = c.idNumber || '';
+      $('address').value = c.address || '';
+      $('formTitle').textContent = 'Edit customer ' + c.fullName;
+      $('saveBtn').textContent = 'Save changes';
+      $('cancelBtn').classList.remove('hidden');
+      showMsg('formMsg', '');
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    }
+
+    function resetForm() {
+      editingId = null;
+      $('customerForm').reset();
+      $('formTitle').textContent = 'Add a customer';
+      $('saveBtn').textContent = 'Add customer';
+      $('cancelBtn').classList.add('hidden');
+      showMsg('formMsg', '');
+    }
+
+    $('customerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showMsg('formMsg', '');
+      const body = {
+        fullName: val('fullName'),
+        phone: val('phone'),
+        email: val('email'),
+        idNumber: val('idNumber'),
+        address: val('address')
+      };
+      try {
+        let done;
+        if (editingId === null) {
+          await api('POST', '/api/customers', body);
+          done = 'Customer added';
+        } else {
+          await api('PUT', '/api/customers/' + editingId, body);
+          done = 'Customer updated';
+        }
+        resetForm();
+        showMsg('formMsg', done, 'ok');
+        await loadCustomers();
+      } catch (err) {
+        showMsg('formMsg', err.message, 'error');
+      }
+    });
+
+    async function removeCustomer(id) {
+      if (!confirm('Delete this customer?')) return;
+      try {
+        await api('DELETE', '/api/customers/' + id);
+        if (editingId === id) resetForm();
+        showMsg('listMsg', 'Customer deleted', 'ok');
+        await loadCustomers();
+      } catch (e) {
+        showMsg('listMsg', e.message, 'error');
+      }
+    }
+
+    // ---------- start ----------
+    (async () => {
+      if (!(await initPage('customer'))) return;
+      $('mode').addEventListener('change', syncMode);
+      $('searchBtn').addEventListener('click', loadCustomers);
+      $('cancelBtn').addEventListener('click', resetForm);
+      syncMode();
+      loadCustomers();
+    })();
+  </script>
+</body>
+</html>
